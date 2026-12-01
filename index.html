@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Decision Roulette | What Should I Do?</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom styling for game feel & smoothness */
+        body {
+            background-color: #0f172a;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(236, 72, 153, 0.15) 0px, transparent 50%);
+            min-height: 100vh;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(30, 41, 59, 0.5);
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+
+        /* Wheel Outer Glow & Shadow */
+        .wheel-wrapper {
+            position: relative;
+            filter: drop-shadow(0 20px 35px rgba(0, 0, 0, 0.6));
+        }
+
+        /* Pointer Animation */
+        .wheel-pointer {
+            transition: transform 0.08s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform-origin: 50% 15%;
+        }
+        .pointer-tick {
+            transform: rotate(-22deg);
+        }
+
+        /* Shiny Spin Button */
+        .btn-spin {
+            background: linear-gradient(135deg, #6366f1 0%, #a855f7 50%, #ec4899 100%);
+            background-size: 200% 200%;
+            animation: gradientShift 4s ease infinite;
+            transition: all 0.2s ease;
+        }
+        .btn-spin:hover:not(:disabled) {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 12px 25px -5px rgba(168, 85, 247, 0.5);
+        }
+        .btn-spin:active:not(:disabled) {
+            transform: translateY(1px) scale(0.98);
+        }
+        .btn-spin:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        @keyframes gradientShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* Winner Modal Pop Animation */
+        @keyframes modalPop {
+            0% { opacity: 0; transform: scale(0.8) translateY(20px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .modal-animate {
+            animation: modalPop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* Confetti Canvas Overlay */
+        #confettiCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 60;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-indigo-500 selection:text-white flex flex-col min-h-screen">
+
+    <!-- Confetti Overlay Canvas -->
+    <canvas id="confettiCanvas"></canvas>
+
+    <!-- Header Navigation -->
+    <header class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-lg shadow-purple-500/20">
+                    <i class="fa-solid fa-dharmachakra text-white text-xl animate-spin" style="animation-duration: 12s;"></i>
+                </div>
+                <div>
+                    <h1 class="font-display font-extrabold text-lg sm:text-xl tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white via-slate-100 to-indigo-300">
+                        Decision Roulette
+                    </h1>
+                    <p class="text-xs text-slate-400 hidden sm:block">Can't decide what to do? Let fate spin the wheel!</p>
+                </div>
+            </div>
+
+            <!-- Top Controls: Sound & Eliminate Toggle -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Eliminate Winner Mode Toggle -->
+                <button id="eliminateToggleBtn" onclick="toggleEliminateMode()" 
+                    class="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-slate-700/80 bg-slate-800/70 text-slate-300 hover:bg-slate-700/70 transition flex items-center gap-2"
+                    title="Automatically remove winning option after each spin">
+                    <i id="eliminateIcon" class="fa-regular fa-square text-indigo-400"></i>
+                    <span>Eliminate Winner</span>
+                </button>
+
+                <!-- Sound Toggle Button -->
+                <button id="soundToggleBtn" onclick="toggleSound()" 
+                    class="w-10 h-10 rounded-xl border border-slate-700/80 bg-slate-800/70 text-slate-200 hover:bg-slate-700/70 transition flex items-center justify-center"
+                    title="Toggle Sound Effects">
+                    <i id="soundIcon" class="fa-solid fa-volume-high text-indigo-400"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        
+        <!-- Preset Categories Bar -->
+        <section class="mb-8">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <i class="fa-solid fa-wand-magic-sparkles text-indigo-400"></i> Quick Decision Presets
+                </span>
+                <span id="activePresetLabel" class="text-xs text-indigo-400 font-medium">Custom List</span>
+            </div>
+            <div class="flex items-center gap-2 overflow-x-auto pb-2 no-scrollbar" id="presetContainer">
+                <!-- Populated dynamically via JS -->
+            </div>
+        </section>
+
+        <!-- Primary Grid Layout -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            
+            <!-- Left / Center Column: Interactive Spinning Wheel (7 cols on desktop) -->
+            <div class="lg:col-span-7 flex flex-col items-center justify-center bg-slate-900/50 border border-slate-800/90 rounded-3xl p-4 sm:p-8 shadow-2xl relative overflow-hidden">
+                
+                <!-- Decorative Ambient Glow -->
+                <div class="absolute -top-24 -left-24 w-64 h-64 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none"></div>
+                <div class="absolute -bottom-24 -right-24 w-64 h-64 bg-pink-600/10 rounded-full blur-3xl pointer-events-none"></div>
+
+                <!-- Top Pointer Indicator -->
+                <div class="relative z-20 -mb-5">
+                    <div id="wheelPointer" class="wheel-pointer w-10 h-12 flex justify-center items-start filter drop-shadow-lg">
+                        <svg viewBox="0 0 40 50" class="w-10 h-12">
+                            <path d="M20 48 L4 14 A16 16 0 1 1 36 14 Z" fill="#f43f5e" stroke="#ffffff" stroke-width="3"/>
+                            <circle cx="20" cy="14" r="5" fill="#ffffff"/>
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- Wheel Canvas Container -->
+                <div id="wheelContainer" class="wheel-wrapper w-full max-w-[440px] aspect-square flex items-center justify-center relative my-2">
+                    <canvas id="wheelCanvas" class="w-full h-full cursor-pointer" onclick="spinWheel()"></canvas>
+                    
+                    <!-- Center Hub Button -->
+                    <button onclick="spinWheel()" id="centerHubBtn"
+                        class="absolute w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-slate-900 border-4 border-white shadow-xl flex flex-col items-center justify-center group hover:scale-105 active:scale-95 transition z-10">
+                        <span class="font-display font-extrabold text-xs sm:text-sm tracking-wider text-white group-hover:text-pink-400 transition">SPIN</span>
+                    </button>
+                </div>
+
+                <!-- Helper Hint -->
+                <p class="text-xs text-slate-400 mt-2 mb-5 text-center">
+                    <i class="fa-regular fa-hand-pointer mr-1 text-indigo-400"></i> Click the wheel or press <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-700 rounded text-slate-300 text-[11px]">Space</kbd> to spin
+                </p>
+
+                <!-- Main Action Buttons Row -->
+                <div class="w-full max-w-md flex flex-col sm:flex-row gap-3">
+                    <button id="spinBtn" onclick="spinWheel()" 
+                        class="btn-spin flex-1 py-4 px-6 rounded-2xl font-display font-bold text-white text-base sm:text-lg shadow-lg flex items-center justify-center gap-2.5">
+                        <i class="fa-solid fa-play"></i>
+                        <span>SPIN THE WHEEL</span>
+                    </button>
+
+                    <button id="quickPickBtn" onclick="instantRandomPick()" 
+                        class="py-4 px-5 rounded-2xl font-semibold text-sm sm:text-base bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center justify-center gap-2 shadow"
+                        title="Skip the spin animation and pick immediately">
+                        <i class="fa-solid fa-bolt text-amber-400"></i>
+                        <span>Quick Pick</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Column: Options Editor & Spin History (5 cols on desktop) -->
+            <div class="lg:col-span-5 flex flex-col gap-6">
+                
+                <!-- Options Manager Card -->
+                <div class="bg-slate-900/60 border border-slate-800/90 rounded-3xl p-5 sm:p-6 shadow-xl">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <h2 class="font-display font-bold text-lg text-white">Wheel Options</h2>
+                            <span id="optionCountBadge" class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                                6
+                            </span>
+                        </div>
+
+                        <!-- Utility Buttons: Shuffle & Clear -->
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="shuffleOptions()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/80 transition flex items-center gap-1" title="Shuffle order">
+                                <i class="fa-solid fa-shuffle text-indigo-400"></i> Shuffle
+                            </button>
+                            <button onclick="openBulkModal()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/80 transition flex items-center gap-1" title="Bulk Add/Edit">
+                                <i class="fa-solid fa-pen-to-square text-emerald-400"></i> Bulk
+                            </button>
+                            <button onclick="clearAllOptions()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 border border-slate-700/80 transition" title="Clear all options">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Add New Option Form -->
+                    <form id="addOptionForm" onsubmit="handleAddOption(event)" class="flex gap-2 mb-4">
+                        <div class="relative flex-grow">
+                            <input type="text" id="newOptionInput" maxlength="45" placeholder="Add a choice (e.g., Order Sushi 🍣)..." 
+                                class="w-full pl-4 pr-3 py-3 rounded-xl bg-slate-950/90 border border-slate-700/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
+                        </div>
+                        <button type="submit" 
+                            class="px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition flex items-center gap-1.5 shrink-0 shadow-md shadow-indigo-600/20">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Add</span>
+                        </button>
+                    </form>
+
+                    <!-- Status Banner message (non-intrusive feedback) -->
+                    <div id="statusMessage" class="hidden mb-3 px-3.5 py-2 rounded-xl text-xs font-medium bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center justify-between">
+                        <span id="statusMessageText">Need at least 2 options to spin!</span>
+                        <button onclick="hideStatusMessage()" class="text-amber-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+
+                    <!-- Options Scrollable List -->
+                    <div id="optionsListContainer" class="space-y-2 max-h-[280px] overflow-y-auto pr-1">
+                        <!-- Dynamically rendered option items -->
+                    </div>
+                </div>
+
+                <!-- Spin History & Stats Card -->
+                <div class="bg-slate-900/60 border border-slate-800/90 rounded-3xl p-5 sm:p-6 shadow-xl">
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-clock-rotate-left text-pink-400"></i>
+                            <h3 class="font-display font-bold text-base text-white">Recent Decisions</h3>
+                        </div>
+                        <button onclick="clearHistory()" id="clearHistoryBtn" class="text-xs text-slate-400 hover:text-slate-200 transition hidden">
+                            Clear History
+                        </button>
+                    </div>
+
+                    <div id="historyListContainer" class="space-y-2 max-h-[170px] overflow-y-auto pr-1">
+                        <div class="text-center py-6 text-slate-500 text-xs">
+                            No decisions spun yet. Give the wheel a spin!
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800/60 py-5 mt-12 text-center text-xs text-slate-500">
+        <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+            <span>Decision Roulette &bull; Interactive Choice Helper</span>
+            <span>Tip: Click any slice or option to customize your choices</span>
+        </div>
+    </footer>
+
+    <!-- Winner Announcement Modal -->
+    <div id="winnerModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+        <div class="modal-animate bg-slate-900 border border-slate-700/80 rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl relative overflow-hidden">
+            
+            <!-- Top Badge -->
+            <div class="w-16 h-16 rounded-2xl mx-auto mb-4 flex items-center justify-center shadow-lg" id="winnerColorBadge">
+                <i class="fa-solid fa-trophy text-white text-3xl"></i>
+            </div>
+
+            <p class="text-xs font-bold uppercase tracking-widest text-indigo-400 mb-1" id="winnerTypeSubtitle">
+                The Wheel Has Spoken!
+            </p>
+            
+            <h2 id="winnerResultText" class="font-display font-extrabold text-2xl sm:text-3xl text-white my-4 break-words leading-tight">
+                Order Pizza 🍕
+            </h2>
+
+            <p id="winnerQuoteText" class="text-xs sm:text-sm text-slate-400 mb-6">
+                No more second-guessing—time to make it happen!
+            </p>
+
+            <!-- Action Buttons inside Winner Modal -->
+            <div class="flex flex-col sm:flex-row gap-2.5">
+                <button onclick="removeCurrentWinner()" id="modalRemoveBtn"
+                    class="flex-1 py-3 px-4 rounded-xl bg-slate-800 hover:bg-rose-950/70 text-slate-300 hover:text-rose-200 border border-slate-700 text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-eye-slash"></i>
+                    <span>Remove Choice</span>
+                </button>
+                <button onclick="spinAgainFromModal()" 
+                    class="flex-1 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/30">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span>Spin Again</span>
+                </button>
+                <button onclick="closeWinnerModal()" 
+                    class="py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition">
+                    Done
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bulk Edit Modal -->
+    <div id="bulkModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+        <div class="modal-animate bg-slate-900 border border-slate-700/80 rounded-3xl max-w-lg w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-display font-bold text-lg text-white flex items-center gap-2">
+                    <i class="fa-solid fa-list-check text-indigo-400"></i> Bulk Edit Options
+                </h3>
+                <button onclick="closeBulkModal()" class="text-slate-400 hover:text-white w-8 h-8 rounded-lg flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-400 mb-3">Enter one option per line. Empty lines will be ignored.</p>
+            <textarea id="bulkTextarea" rows="8" 
+                class="w-full p-3.5 rounded-2xl bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-sans leading-relaxed"
+                placeholder="Option 1&#10;Option 2&#10;Option 3"></textarea>
+            <div class="flex justify-end gap-2 mt-4">
+                <button onclick="closeBulkModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm font-medium transition">
+                    Cancel
+                </button>
+                <button onclick="saveBulkOptions()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold transition">
+                    Apply Changes
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application JavaScript -->
+    <script>
+        /**************************************************************
+         * 1. PRESET CATEGORIES & COLOR PALETTE
+         **************************************************************/
+        const WHEEL_PALETTE = [
+            '#6366f1', // Indigo
+            '#ec4899', // Pink
+            '#10b981', // Emerald
+            '#f59e0b', // Amber
+            '#8b5cf6', // Violet
+            '#06b6d4', // Cyan
+            '#f43f5e', // Rose
+            '#84cc16', // Lime
+            '#3b82f6', // Blue
+            '#f97316'  // Orange
+        ];
+
+        const PRESETS = {
+            eat: {
+                name: "What to Eat",
+                icon: "fa-utensils",
+                items: [
+                    "Pizza Night 🍕",
+                    "Tacos & Nachos 🌮",
+                    "Sushi Rolls 🍣",
+                    "Burgers & Fries 🍔",
+                    "Thai Noodles 🍜",
+                    "Indian Curry 🍛",
+                    "Healthy Salad Bowl 🥗",
+                    "Homemade Pasta 🍝"
+                ]
+            },
+            study_break: {
+                name: "Study vs. Break",
+                icon: "fa-book-open",
+                items: [
+                    "25m Pomodoro Focus 📚",
+                    "15m Power Walk 🚶",
+                    "Finish 1 Practice Quiz ✍️",
+                    "15m Guilt-Free Gaming 🎮",
+                    "Organize Desk & Notes 🗂️",
+                    "Grab a Snack & Hydrate 🥤",
+                    "Review Flashcards 🧠",
+                    "Listen to 3 Songs 🎧"
+                ]
+            },
+            weekend: {
+                name: "Weekend Activities",
+                icon: "fa-compass",
+                items: [
+                    "Movie Marathon 🍿",
+                    "Visit a Local Cafe ☕",
+                    "Board Game Night 🎲",
+                    "Outdoor Hike / Park 🌲",
+                    "Bake Cookies or Cake 🧁",
+                    "Try a New Hobby 🎨",
+                    "Call or Hang with Friends 👋",
+                    "Museum or Bookstore 🏛️"
+                ]
+            },
+            movie: {
+                name: "Movie Genre",
+                icon: "fa-film",
+                items: [
+                    "Sci-Fi Adventure 🚀",
+                    "Comedy Classic 😂",
+                    "Mystery / Thriller 🔍",
+                    "Animated Feature ✨",
+                    "Action Blockbuster 💥",
+                    "Cozy Feel-Good Drama 🌟",
+                    "Spooky Horror 👻",
+                    "Documentary 🌍"
+                ]
+            },
+            fitness: {
+                name: "Quick Workout",
+                icon: "fa-dumbbell",
+                items: [
+                    "20 Jumping Jacks ⚡",
+                    "15 Minute Yoga Stretch 🧘",
+                    "15 Push-ups 💪",
+                    "1 Minute Plank Hold ⏱️",
+                    "20 Bodyweight Squats 🦵",
+                    "Dance to 2 Upbeat Songs 💃"
+                ]
+            },
+            yes_no: {
+                name: "Yes or No",
+                icon: "fa-scale-balanced",
+                items: [
+                    "YES! Go for it ✅",
+                    "NO, skip it ❌",
+                    "100% Yes! 🔥",
+                    "Not right now ⏳",
+                    "Ask again in 10 mins 🔄",
+                    "Definitely NO 🛑"
+                ]
+            }
+        };
+
+        const MOTIVATIONAL_QUOTES = [
+            "No more overthinking—fate has made the call!",
+            "Trust the spin and dive right in!",
+            "Decision fatigue defeated. Enjoy your choice!",
+            "The wheel has spoken! Time to take action.",
+            "Sometimes a little randomness is the best plan."
+        ];
+
+        /**************************************************************
+         * 2. APPLICATION STATE
+         **************************************************************/
+        let state = {
+            activePresetKey: 'eat',
+            options: [], // Array of { id, text, color }
+            history: [], // Array of { text, color, time, method }
+            isSpinning: false,
+            soundEnabled: true,
+            eliminateWinner: false,
+            currentRotation: 0, // in radians
+            lastWinningOption: null
+        };
+
+        // DOM Elements
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const pointerEl = document.getElementById('wheelPointer');
+
+        /**************************************************************
+         * 3. WEB AUDIO SYNTHESIZER (No external audio files required)
+         **************************************************************/
+        let audioCtx = null;
+
+        function getAudioContext() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) {
+                    audioCtx = new AudioContextClass();
+                }
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            return audioCtx;
+        }
+
+        // Crisp wooden peg click sound as slices pass pointer
+        function playTickSound() {
+            if (!state.soundEnabled) return;
+            try {
+                const ctxAudio = getAudioContext();
+                if (!ctxAudio) return;
+
+                const osc = ctxAudio.createOscillator();
+                const gain = ctxAudio.createGain();
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(520, ctxAudio.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(140, ctxAudio.currentTime + 0.035);
+
+                gain.gain.setValueAtTime(0.18, ctxAudio.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctxAudio.currentTime + 0.035);
+
+                osc.connect(gain);
+                gain.connect(ctxAudio.destination);
+
+                osc.start();
+                osc.stop(ctxAudio.currentTime + 0.04);
+            } catch (e) {
+                // Ignore audio errors on restricted devices
+            }
+        }
+
+        // Cheerful fanfare chord when a decision is chosen
+        function playWinFanfare() {
+            if (!state.soundEnabled) return;
+            try {
+                const ctxAudio = getAudioContext();
+                if (!ctxAudio) return;
+
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+                notes.forEach((freq, idx) => {
+                    const osc = ctxAudio.createOscillator();
+                    const gain = ctxAudio.createGain();
+
+                    osc.type = 'sine';
+                    const startTime = ctxAudio.currentTime + idx * 0.09;
+                    const duration = idx === notes.length - 1 ? 0.55 : 0.22;
+
+                    osc.frequency.setValueAtTime(freq, startTime);
+
+                    gain.gain.setValueAtTime(0.001, startTime);
+                    gain.gain.linearRampToValueAtTime(0.2, startTime + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+                    osc.connect(gain);
+                    gain.connect(ctxAudio.destination);
+
+                    osc.start(startTime);
+                    osc.stop(startTime + duration + 0.02);
+                });
+            } catch (e) {
+                // Ignore audio errors
+            }
+        }
+
+        /**************************************************************
+         * 4. INITIALIZATION & PRESET LOADING
+         **************************************************************/
+        window.onload = function() {
+            renderPresetButtons();
+            loadPreset('eat');
+            setupResponsiveCanvas();
+
+            // Listen for Spacebar to spin when not typing in an input
+            window.addEventListener('keydown', (e) => {
+                const tag = document.activeElement.tagName.toLowerCase();
+                const modalOpen = !document.getElementById('winnerModal').classList.contains('hidden') ||
+                                  !document.getElementById('bulkModal').classList.contains('hidden');
+                if (e.code === 'Space' && tag !== 'input' && tag !== 'textarea' && !modalOpen) {
+                    e.preventDefault();
+                    spinWheel();
+                }
+            });
+        };
+
+        function createOptionObject(text, index) {
+            return {
+                id: 'opt_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+                text: text.trim(),
+                color: WHEEL_PALETTE[index % WHEEL_PALETTE.length]
+            };
+        }
+
+        function reassignColors() {
+            state.options.forEach((opt, idx) => {
+                // Prevent first and last slice from sharing the exact same color
+                let colorIdx = idx % WHEEL_PALETTE.length;
+                if (idx === state.options.length - 1 && state.options.length > 1 && colorIdx === 0) {
+                    colorIdx = 1;
+                }
+                opt.color = WHEEL_PALETTE[colorIdx];
+            });
+        }
+
+        function renderPresetButtons() {
+            const container = document.getElementById('presetContainer');
+            container.innerHTML = '';
+
+            Object.keys(PRESETS).forEach(key => {
+                const preset = PRESETS[key];
+                const isActive = state.activePresetKey === key;
+                const btn = document.createElement('button');
+                btn.onclick = () => loadPreset(key);
+                btn.className = `px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition flex items-center gap-2 shrink-0 border ${
+                    isActive 
+                        ? 'bg-indigo-600 text-white border-indigo-400 shadow-lg shadow-indigo-600/25' 
+                        : 'bg-slate-900/90 hover:bg-slate-800 text-slate-300 border-slate-800'
+                }`;
+                btn.innerHTML = `<i class="fa-solid ${preset.icon} ${isActive ? 'text-white' : 'text-indigo-400'}"></i><span>${preset.name}</span>`;
+                container.appendChild(btn);
+            });
+        }
+
+        function loadPreset(key) {
+            if (state.isSpinning) return;
+            const preset = PRESETS[key];
+            if (!preset) return;
+
+            state.activePresetKey = key;
+            state.options = preset.items.map((item, idx) => createOptionObject(item, idx));
+            reassignColors();
+
+            document.getElementById('activePresetLabel').textContent = preset.name;
+            renderPresetButtons();
+            renderOptionsList();
+            drawWheel();
+            hideStatusMessage();
+        }
+
+        /**************************************************************
+         * 5. RESPONSIVE WHEEL CANVAS RENDERING
+         **************************************************************/
+        function setupResponsiveCanvas() {
+            const resizeObserver = new ResizeObserver(() => {
+                resizeCanvas();
+            });
+            resizeObserver.observe(document.getElementById('wheelContainer'));
+            resizeCanvas();
+        }
+
+        function resizeCanvas() {
+            const container = document.getElementById('wheelContainer');
+            const rect = container.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const size = Math.max(260, Math.floor(Math.min(rect.width, rect.height)));
+
+            canvas.width = size * dpr;
+            canvas.height = size * dpr;
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.scale(dpr, dpr);
+
+            drawWheel();
+        }
+
+        function drawWheel() {
+            const dpr = window.devicePixelRatio || 1;
+            const size = canvas.width / dpr;
+            const center = size / 2;
+            const outerRadius = center - 10;
+
+            ctx.clearRect(0, 0, size, size);
+
+            const count = state.options.length;
+
+            // Empty wheel fallback state
+            if (count === 0) {
+                ctx.beginPath();
+                ctx.arc(center, center, outerRadius, 0, Math.PI * 2);
+                ctx.fillStyle = '#1e293b';
+                ctx.fill();
+                ctx.lineWidth = 6;
+                ctx.strokeStyle = '#334155';
+                ctx.stroke();
+
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '600 15px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('Add at least 2 options to spin!', center, center - 48);
+                return;
+            }
+
+            const sliceAngle = (Math.PI * 2) / count;
+
+            // Draw each segment
+            state.options.forEach((opt, i) => {
+                const startAngle = state.currentRotation + i * sliceAngle;
+                const endAngle = startAngle + sliceAngle;
+
+                // Slice path
+                ctx.beginPath();
+                ctx.moveTo(center, center);
+                ctx.arc(center, center, outerRadius, startAngle, endAngle);
+                ctx.closePath();
+
+                ctx.fillStyle = opt.color;
+                ctx.fill();
+
+                // Subtle slice border
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#0f172a';
+                ctx.stroke();
+
+                // Draw radial text inside slice
+                ctx.save();
+                ctx.translate(center, center);
+                ctx.rotate(startAngle + sliceAngle / 2);
+
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = '#ffffff';
+
+                // Dynamic font size based on slice count and wheel size
+                const fontSize = Math.max(10, Math.min(16, Math.floor((outerRadius * 0.42) / Math.max(4, count * 0.48))));
+                ctx.font = `700 ${fontSize}px 'Inter', sans-serif`;
+
+                // Text shadow for contrast
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+                ctx.shadowBlur = 4;
+                ctx.shadowOffsetX = 1;
+                ctx.shadowOffsetY = 1;
+
+                const maxTextWidth = outerRadius - 56;
+                let displayText = opt.text;
+                if (ctx.measureText(displayText).width > maxTextWidth) {
+                    while (displayText.length > 3 && ctx.measureText(displayText + '…').width > maxTextWidth) {
+                        displayText = displayText.slice(0, -1);
+                    }
+                    displayText += '…';
+                }
+
+                ctx.fillText(displayText, outerRadius - 22, 0);
+                ctx.restore();
+            });
+
+            // Outer Metallic Rim
+            ctx.beginPath();
+            ctx.arc(center, center, outerRadius, 0, Math.PI * 2);
+            ctx.lineWidth = 8;
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.stroke();
+
+            // Outer Decorative Pegs / Lights on Rim
+            for (let i = 0; i < count; i++) {
+                const pegAngle = state.currentRotation + i * sliceAngle;
+                const pegX = center + Math.cos(pegAngle) * outerRadius;
+                const pegY = center + Math.sin(pegAngle) * outerRadius;
+
+                ctx.beginPath();
+                ctx.arc(pegX, pegY, 4, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = '#0f172a';
+                ctx.stroke();
+            }
+        }
+
+        /**************************************************************
+         * 6. SPINNING PHYSICS & QUICK PICK LOGIC
+         **************************************************************/
+        function getWinningIndexFromRotation(rotation, count) {
+            // The pointer is at the top of the wheel (-90 degrees or 3*PI/2)
+            const pointerAngle = (Math.PI * 1.5);
+            const sliceAngle = (Math.PI * 2) / count;
+            const normalizedRelative = ((pointerAngle - (rotation % (Math.PI * 2))) + Math.PI * 2) % (Math.PI * 2);
+            return Math.floor(normalizedRelative / sliceAngle) % count;
+        }
+
+        function triggerPointerBounce() {
+            pointerEl.classList.add('pointer-tick');
+            setTimeout(() => {
+                pointerEl.classList.remove('pointer-tick');
+            }, 65);
+        }
+
+        function spinWheel() {
+            if (state.isSpinning) return;
+
+            if (state.options.length < 2) {
+                showStatusMessage("Please add at least 2 options before spinning!");
+                return;
+            }
+
+            hideStatusMessage();
+            state.isSpinning = true;
+            setControlsDisabled(true);
+
+            // Warm up AudioContext on user gesture
+            getAudioContext();
+
+            const startRotation = state.currentRotation;
+            // Spin between 6 and 10 full rotations + random offset
+            const extraSpins = (6 + Math.random() * 4) * Math.PI * 2;
+            const randomFinalAngle = Math.random() * Math.PI * 2;
+            const targetRotation = startRotation + extraSpins + randomFinalAngle;
+
+            const duration = 4400; // 4.4 seconds smooth deceleration
+            const startTime = performance.now();
+            let lastSliceIndex = getWinningIndexFromRotation(startRotation, state.options.length);
+
+            // Quartic ease-out curve for realistic friction
+            function easeOutQuart(t) {
+                return 1 - Math.pow(1 - t, 4);
+            }
+
+            function animateFrame(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const eased = easeOutQuart(progress);
+
+                state.currentRotation = startRotation + (targetRotation - startRotation) * eased;
+                drawWheel();
+
+                // Detect slice boundary passing the top pointer for tick sound & bounce
+                const currentSliceIndex = getWinningIndexFromRotation(state.currentRotation, state.options.length);
+                if (currentSliceIndex !== lastSliceIndex) {
+                    lastSliceIndex = currentSliceIndex;
+                    playTickSound();
+                    triggerPointerBounce();
+                }
+
+                if (progress < 1) {
+                    requestAnimationFrame(animateFrame);
+                } else {
+                    state.currentRotation = targetRotation % (Math.PI * 2);
+                    state.isSpinning = false;
+                    setControlsDisabled(false);
+
+                    const winIdx = getWinningIndexFromRotation(state.currentRotation, state.options.length);
+                    const winner = state.options[winIdx];
+                    finalizeDecision(winner, 'Wheel Spin');
+                }
+            }
+
+            requestAnimationFrame(animateFrame);
+        }
+
+        // Instant Quick Random Pick (with brief highlight)
+        function instantRandomPick() {
+            if (state.isSpinning) return;
+
+            if (state.options.length < 2) {
+                showStatusMessage("Please add at least 2 options to pick from!");
+                return;
+            }
+
+            hideStatusMessage();
+            getAudioContext();
+
+            const randomIdx = Math.floor(Math.random() * state.options.length);
+            const sliceAngle = (Math.PI * 2) / state.options.length;
+            // Align chosen slice directly under the top pointer
+            state.currentRotation = (Math.PI * 1.5) - (randomIdx * sliceAngle) - (sliceAngle / 2);
+            drawWheel();
+
+            playTickSound();
+            const winner = state.options[randomIdx];
+            finalizeDecision(winner, 'Quick Pick');
+        }
+
+        function finalizeDecision(winner, method) {
+            if (!winner) return;
+            state.lastWinningOption = winner;
+
+            // Play celebratory sound & launch confetti
+            playWinFanfare();
+            launchConfetti();
+
+            // Record in spin history
+            const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            state.history.unshift({
+                text: winner.text,
+                color: winner.color,
+                time: timeStr,
+                method: method
+            });
+            if (state.history.length > 25) state.history.pop();
+            renderHistoryList();
+
+            // If Eliminate Winner mode is active, automatically remove it
+            if (state.eliminateWinner && state.options.length > 2) {
+                state.options = state.options.filter(o => o.id !== winner.id);
+                reassignColors();
+                renderOptionsList();
+                drawWheel();
+            }
+
+            openWinnerModal(winner, method);
+        }
+
+        function setControlsDisabled(disabled) {
+            document.getElementById('spinBtn').disabled = disabled;
+            document.getElementById('quickPickBtn').disabled = disabled;
+            document.getElementById('centerHubBtn').disabled = disabled;
+        }
+
+        /**************************************************************
+         * 7. OPTIONS LIST MANAGEMENT (ADD, REMOVE, SHUFFLE, BULK)
+         **************************************************************/
+        function renderOptionsList() {
+            const container = document.getElementById('optionsListContainer');
+            const badge = document.getElementById('optionCountBadge');
+            badge.textContent = state.options.length;
+
+            if (state.options.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 px-4 rounded-2xl border border-dashed border-slate-800 text-slate-500 text-xs">
+                        Your wheel is empty. Add options above or pick a preset category!
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = '';
+            state.options.forEach((opt) => {
+                const row = document.createElement('div');
+                row.className = 'group flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-950/60 hover:bg-slate-800/80 border border-slate-800/80 transition';
+                row.innerHTML = `
+                    <div class="flex items-center gap-2.5 min-w-0 flex-grow">
+                        <span class="w-3.5 h-3.5 rounded-full shrink-0 shadow-sm" style="background-color: ${opt.color}"></span>
+                        <input type="text" value="${escapeHtml(opt.text)}" 
+                            onchange="updateOptionText('${opt.id}', this.value)"
+                            class="bg-transparent text-xs sm:text-sm text-slate-200 font-medium focus:outline-none focus:bg-slate-900 focus:px-2 py-0.5 rounded w-full truncate"
+                            aria-label="Edit option">
+                    </div>
+                    <button onclick="removeOption('${opt.id}')" 
+                        class="text-slate-500 hover:text-rose-400 p-1.5 rounded-lg transition shrink-0"
+                        title="Remove option">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function handleAddOption(e) {
+            e.preventDefault();
+            if (state.isSpinning) return;
+
+            const input = document.getElementById('newOptionInput');
+            const value = input.value.trim();
+
+            if (!value) return;
+            if (state.options.length >= 24) {
+                showStatusMessage("Maximum of 24 options reached for clear readability.");
+                return;
+            }
+
+            state.options.push(createOptionObject(value, state.options.length));
+            reassignColors();
+            input.value = '';
+            markAsCustomPreset();
+
+            renderOptionsList();
+            drawWheel();
+            hideStatusMessage();
+        }
+
+        function updateOptionText(id, newText) {
+            const trimmed = newText.trim();
+            if (!trimmed) {
+                removeOption(id);
+                return;
+            }
+            const target = state.options.find(o => o.id === id);
+            if (target) {
+                target.text = trimmed;
+                markAsCustomPreset();
+                drawWheel();
+            }
+        }
+
+        function removeOption(id) {
+            if (state.isSpinning) return;
+            state.options = state.options.filter(o => o.id !== id);
+            reassignColors();
+            markAsCustomPreset();
+            renderOptionsList();
+            drawWheel();
+        }
+
+        function shuffleOptions() {
+            if (state.isSpinning || state.options.length < 2) return;
+            for (let i = state.options.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [state.options[i], state.options[j]] = [state.options[j], state.options[i]];
+            }
+            reassignColors();
+            renderOptionsList();
+            drawWheel();
+        }
+
+        function clearAllOptions() {
+            if (state.isSpinning) return;
+            state.options = [];
+            markAsCustomPreset();
+            renderOptionsList();
+            drawWheel();
+        }
+
+        function markAsCustomPreset() {
+            state.activePresetKey = null;
+            document.getElementById('activePresetLabel').textContent = 'Custom List';
+            renderPresetButtons();
+        }
+
+        /**************************************************************
+         * 8. HISTORY & HEADER TOGGLES
+         **************************************************************/
+        function renderHistoryList() {
+            const container = document.getElementById('historyListContainer');
+            const clearBtn = document.getElementById('clearHistoryBtn');
+
+            if (state.history.length === 0) {
+                clearBtn.classList.add('hidden');
+                container.innerHTML = `
+                    <div class="text-center py-6 text-slate-500 text-xs">
+                        No decisions spun yet. Give the wheel a spin!
+                    </div>
+                `;
+                return;
+            }
+
+            clearBtn.classList.remove('hidden');
+            container.innerHTML = '';
+
+            state.history.forEach((item, index) => {
+                const el = document.createElement('div');
+                el.className = 'flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-950/60 border border-slate-800/70 text-xs';
+                el.innerHTML = `
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${item.color}"></span>
+                        <span class="font-semibold text-slate-200 truncate">${escapeHtml(item.text)}</span>
+                        ${index === 0 ? '<span class="px-1.5 py-0.5 text-[10px] font-bold bg-indigo-500/20 text-indigo-300 rounded">LATEST</span>' : ''}
+                    </div>
+                    <div class="text-slate-500 shrink-0 flex items-center gap-2">
+                        <span class="hidden sm:inline text-[11px]">${item.method}</span>
+                        <span>${item.time}</span>
+                    </div>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        function clearHistory() {
+            state.history = [];
+            renderHistoryList();
+        }
+
+        function toggleSound() {
+            state.soundEnabled = !state.soundEnabled;
+            const icon = document.getElementById('soundIcon');
+            if (state.soundEnabled) {
+                icon.className = 'fa-solid fa-volume-high text-indigo-400';
+                playTickSound();
+            } else {
+                icon.className = 'fa-solid fa-volume-xmark text-slate-500';
+            }
+        }
+
+        function toggleEliminateMode() {
+            state.eliminateWinner = !state.eliminateWinner;
+            const btn = document.getElementById('eliminateToggleBtn');
+            const icon = document.getElementById('eliminateIcon');
+
+            if (state.eliminateWinner) {
+                icon.className = 'fa-solid fa-square-check text-pink-400';
+                btn.classList.add('border-pink-500/50', 'bg-pink-500/10', 'text-white');
+            } else {
+                icon.className = 'fa-regular fa-square text-indigo-400';
+                btn.classList.remove('border-pink-500/50', 'bg-pink-500/10', 'text-white');
+            }
+        }
+
+        /**************************************************************
+         * 9. MODALS & NON-INTRUSIVE STATUS MESSAGES
+         **************************************************************/
+        function showStatusMessage(msg) {
+            const box = document.getElementById('statusMessage');
+            document.getElementById('statusMessageText').textContent = msg;
+            box.classList.remove('hidden');
+        }
+
+        function hideStatusMessage() {
+            document.getElementById('statusMessage').classList.add('hidden');
+        }
+
+        function openWinnerModal(winner, method) {
+            const modal = document.getElementById('winnerModal');
+            const badge = document.getElementById('winnerColorBadge');
+            const subtitle = document.getElementById('winnerTypeSubtitle');
+            const title = document.getElementById('winnerResultText');
+            const quote = document.getElementById('winnerQuoteText');
+            const removeBtn = document.getElementById('modalRemoveBtn');
+
+            badge.style.backgroundColor = winner.color;
+            subtitle.textContent = method === 'Quick Pick' ? 'Instant Random Pick!' : 'The Wheel Has Spoken!';
+            title.textContent = winner.text;
+            quote.textContent = MOTIVATIONAL_QUOTES[Math.floor(Math.random() * MOTIVATIONAL_QUOTES.length)];
+
+            // Hide remove button if already eliminated or too few options remain
+            if (state.eliminateWinner || state.options.length <= 2) {
+                removeBtn.classList.add('hidden');
+            } else {
+                removeBtn.classList.remove('hidden');
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeWinnerModal() {
+            const modal = document.getElementById('winnerModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function removeCurrentWinner() {
+            if (state.lastWinningOption) {
+                removeOption(state.lastWinningOption.id);
+                state.lastWinningOption = null;
+            }
+            closeWinnerModal();
+        }
+
+        function spinAgainFromModal() {
+            closeWinnerModal();
+            setTimeout(() => spinWheel(), 150);
+        }
+
+        function openBulkModal() {
+            if (state.isSpinning) return;
+            const modal = document.getElementById('bulkModal');
+            const textarea = document.getElementById('bulkTextarea');
+            textarea.value = state.options.map(o => o.text).join('\n');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            textarea.focus();
+        }
+
+        function closeBulkModal() {
+            const modal = document.getElementById('bulkModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveBulkOptions() {
+            const textarea = document.getElementById('bulkTextarea');
+            const lines = textarea.value
+                .split('\n')
+                .map(line => line.trim())
+                .filter(line => line.length > 0)
+                .slice(0, 24);
+
+            state.options = lines.map((text, idx) => createOptionObject(text, idx));
+            reassignColors();
+            markAsCustomPreset();
+            renderOptionsList();
+            drawWheel();
+            closeBulkModal();
+        }
+
+        /**************************************************************
+         * 10. CELEBRATION CONFETTI ENGINE
+         **************************************************************/
+        const confettiCanvas = document.getElementById('confettiCanvas');
+        const confettiCtx = confettiCanvas.getContext('2d');
+        let confettiParticles = [];
+        let confettiAnimId = null;
+
+        function launchConfetti() {
+            confettiCanvas.width = window.innerWidth;
+            confettiCanvas.height = window.innerHeight;
+            confettiParticles = [];
+
+            for (let i = 0; i < 95; i++) {
+                confettiParticles.push({
+                    x: window.innerWidth / 2 + (Math.random() - 0.5) * 180,
+                    y: window.innerHeight / 2 + (Math.random() - 0.5) * 80,
+                    vx: (Math.random() - 0.5) * 18,
+                    vy: -Math.random() * 16 - 5,
+                    size: Math.random() * 8 + 5,
+                    color: WHEEL_PALETTE[Math.floor(Math.random() * WHEEL_PALETTE.length)],
+                    rotation: Math.random() * 360,
+                    rotationSpeed: (Math.random() - 0.5) * 12,
+                    gravity: 0.38,
+                    opacity: 1
+                });
+            }
+
+            if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+            animateConfetti();
+        }
+
+        function animateConfetti() {
+            confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+            confettiParticles.forEach((p) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += p.gravity;
+                p.vx *= 0.99;
+                p.rotation += p.rotationSpeed;
+
+                if (p.y > confettiCanvas.height * 0.75) {
+                    p.opacity -= 0.025;
+                }
+
+                confettiCtx.save();
+                confettiCtx.globalAlpha = Math.max(0, p.opacity);
+                confettiCtx.translate(p.x, p.y);
+                confettiCtx.rotate((p.rotation * Math.PI) / 180);
+                confettiCtx.fillStyle = p.color;
+                confettiCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+                confettiCtx.restore();
+            });
+
+            confettiParticles = confettiParticles.filter(p => p.opacity > 0 && p.y < confettiCanvas.height + 40);
+
+            if (confettiParticles.length > 0) {
+                confettiAnimId = requestAnimationFrame(animateConfetti);
+            } else {
+                confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            }
+        }
+
+        // Utility helper to safely escape HTML in option inputs
+        function escapeHtml(str) {
+            return str
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
